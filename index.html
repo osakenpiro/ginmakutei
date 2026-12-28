@@ -427,11 +427,19 @@ function loadSettings() {
 
 function saveSettings() {
   try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(settings));
+    ((key,value)=>{
+  const rawSaved=localStorage.getItem(key);
+  if(rawSaved!==null)try{JSON.parse(rawSaved)}catch(_){
+    localStorage.setItem(key+'.damaged.'+Date.now(),rawSaved);
+    alert('読めない記録を退避しました。');
+  }
+  localStorage.setItem(key,value);
+})(STORAGE_KEY, JSON.stringify(settings));
   } catch (e) {}
 }
 
 function persistCastSettings() {
+  settings=loadSettings();
   settings.cast = {};
   Object.keys(castSettings).forEach(function (name) {
     settings.cast[name] = { pitch: castSettings[name].pitch, rate: castSettings[name].rate };
@@ -449,6 +457,8 @@ function renderScript() {
     if (line.s === '※') {
       div.textContent = line.t;
     } else {
+      div.setAttribute('role','button');
+      div.tabIndex=frag.querySelector('.line:not(.sfx)')?-1:0;
       const label = document.createElement('span');
       label.className = 'label';
       label.textContent = line.s;
@@ -566,8 +576,8 @@ function populateVoiceSelect() {
     toSelect = list.length ? list[0].voiceURI : '';
   }
   select.value = toSelect;
+  settings=loadSettings();
   settings.voiceURI = toSelect;
-  saveSettings();
 }
 
 function getSelectedVoice() {
@@ -869,6 +879,33 @@ function setupEvents() {
   document.getElementById('btn-pause').addEventListener('click', onPauseClick);
   document.getElementById('btn-stop').addEventListener('click', onStopClick);
 
+  const script=document.getElementById('script-view');
+  script.addEventListener('focusin',e=>{
+    if(e.target.matches('.line:not(.sfx)')){
+      script.querySelectorAll('.line[tabindex="0"]').forEach(a=>a.tabIndex=-1);
+      e.target.tabIndex=0;
+    }
+  });
+  script.addEventListener('keydown',e=>{
+    if(!e.target.matches('.line:not(.sfx)'))return;
+    const rows=[...script.querySelectorAll('.line:not(.sfx)')];
+    const k=rows.indexOf(e.target);
+    if(['Enter',' '].includes(e.key)){
+      e.preventDefault(); if(!e.repeat)e.target.click();return;
+    }
+    const target={ArrowUp:Math.max(0,k-1),ArrowDown:Math.min(rows.length-1,k+1),Home:0,End:rows.length-1}[e.key];
+    if(typeof target==='number'){
+      e.preventDefault();
+      const row=rows[target];
+      row.focus({preventScroll:true});
+      const bounds=row.getBoundingClientRect();
+      const bottom=document.querySelector('.controls-bar').getBoundingClientRect().top;
+      if(bounds.top<0 || bounds.bottom>bottom){
+        const midpoint=(bounds.top+bounds.bottom)*.5;
+        window.scrollBy({top:midpoint-bottom*.5,behavior:'instant'});
+      }
+    }
+  });
   document.getElementById('script-view').addEventListener('click', function (e) {
     const el = e.target.closest('.line');
     if (!el || el.classList.contains('sfx')) return;
@@ -880,11 +917,13 @@ function setupEvents() {
   srcSel.value = useMp3 ? 'mp3' : 'tts';
   srcSel.addEventListener('change', function () {
     useMp3 = (srcSel.value === 'mp3');
+    settings=loadSettings();
     settings.useMp3 = useMp3;
     saveSettings();
   });
 
   document.getElementById('voice-select').addEventListener('change', function (e) {
+    settings=loadSettings();
     settings.voiceURI = e.target.value;
     saveSettings();
   });
@@ -895,6 +934,7 @@ function setupEvents() {
   masterRateInput.addEventListener('input', function () {
     masterRate = parseFloat(masterRateInput.value);
     document.getElementById('master-rate-val').textContent = masterRate.toFixed(2);
+    settings=loadSettings();
     settings.masterRate = masterRate;
     saveSettings();
     if (currentAudio) { currentAudio.playbackRate = clamp(masterRate, 0.5, 2); }
@@ -906,6 +946,7 @@ function setupEvents() {
   enjiwakeInput.addEventListener('input', function () {
     enjiwake = parseFloat(enjiwakeInput.value);
     document.getElementById('enjiwake-val').textContent = enjiwake.toFixed(2);
+    settings=loadSettings();
     settings.enjiwake = enjiwake;
     saveSettings();
   });
